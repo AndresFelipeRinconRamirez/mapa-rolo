@@ -34,7 +34,7 @@ export default function ResultadoAnalisis({ result }) {
             <div className="placeholder-ring r2" />
             <span>✳</span>
           </div>
-          <p>Recibirás una categoría, prioridad, resumen y recomendación. El reporte se guardará temporalmente en memoria.</p>
+          <p>Recibirás una categoría, prioridad, resumen y recomendación. El reporte se guardará en SQLite.</p>
           <div className="placeholder-chips"><span>Categoría</span><span>Prioridad</span><span>Recomendación</span></div>
         </div>
       )}

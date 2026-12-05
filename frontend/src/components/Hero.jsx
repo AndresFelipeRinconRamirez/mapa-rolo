@@ -31,15 +31,15 @@ export default function Hero() {
       </div>
       <div className="stat-card">
         <small>CAPACIDAD DE HOY</small>
-        <b>Texto <span>+ Gemini</span>
+        <b>Texto e imagen <span>+ Gemini</span>
         </b>
-        <label>Reportes en memoria</label>
+        <label>Reportes en SQLite</label>
       </div>
       <div className="stat-card future-stat">
         <small>EN LAS SIGUIENTES ETAPAS</small>
         <b>Contexto <span>· memoria · acciones</span>
         </b>
-        <label>Se habilitarán en la siguiente sesión</label>
+        <label>Disponibles en esta sesión</label>
       </div>
     </section>
     </>

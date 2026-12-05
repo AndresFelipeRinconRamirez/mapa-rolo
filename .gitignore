@@ -6,3 +6,5 @@ __pycache__/
 .env.*.local
 dist/
 *.pyc
+*.sqlite3
+*.db

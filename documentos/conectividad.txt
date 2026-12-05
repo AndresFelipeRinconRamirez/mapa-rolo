@@ -1,0 +1,2 @@
+Guía de conectividad Nexo
+Si falla Wi-Fi, verificar si otros equipos están afectados. Registrar hora, ubicación y mensaje de error. No solicitar contraseñas. Escalar al equipo de redes si persiste.
