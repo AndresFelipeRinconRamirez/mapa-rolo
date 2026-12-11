@@ -19,8 +19,38 @@ const ORIGEN_ZONA = {
   no_indicada: 'No indicada',
 };
 
+const PERFILES_RUTA = {
+  'foot-walking': 'A pie',
+  'driving-car': 'En carro',
+  'cycling-regular': 'En bicicleta',
+};
+
+const ESTADOS_RUTA = {
+  ok: { texto: 'ruta real', clase: 'real' },
+  estimado: { texto: 'estimación en línea recta', clase: 'estimado' },
+  error: { texto: 'sin ruta', clase: 'error' },
+};
+
+const formatoDistancia = valor => {
+  if (valor == null || !Number.isFinite(Number(valor))) return 'Distancia no disponible';
+  const km = Number(valor);
+  return km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`;
+};
+
+const formatoDuracion = valor => {
+  if (valor == null || !Number.isFinite(Number(valor))) return 'Tiempo no disponible';
+  const minutos = Number(valor);
+  if (minutos < 60) return `${Math.round(minutos)} min`;
+  const horas = Math.floor(minutos / 60);
+  const resto = Math.round(minutos % 60);
+  return resto ? `${horas} h ${resto} min` : `${horas} h`;
+};
+
 export default function ResultadoAnalisis({ result }) {
   const analysis = result?.analysis;
+  const tramos = Array.isArray(analysis?.tramos) ? analysis.tramos : [];
+  const hayEstimacion = tramos.some(tramo => tramo.estado === 'estimado');
+  const hayErrorRuta = tramos.some(tramo => tramo.estado === 'error');
   const origenZona = ['usuario', 'ubicacion'].includes(analysis?.zona_origen)
     ? analysis.zona_origen
     : (analysis?.zona_preferida ? 'usuario' : 'no_indicada');
@@ -82,6 +112,51 @@ export default function ResultadoAnalisis({ result }) {
                   </article>
                 ))}
               </div>
+            </div>
+          )}
+          {tramos.length > 0 && (
+            <div className="route-box">
+              <div className="route-heading">
+                <div className="category-icon">↗</div>
+                <div>
+                  <small>RECORRIDO SUGERIDO</small>
+                  <b>Tramos entre paradas consecutivas</b>
+                </div>
+              </div>
+              {(hayEstimacion || hayErrorRuta) && (
+                <p className="route-notice">
+                  {hayEstimacion
+                    ? 'No se pudo consultar el servicio de rutas; se muestra una estimación.'
+                    : 'Algunos tramos no se pudieron calcular.'}
+                </p>
+              )}
+              <ol className="route-list">
+                {tramos.map((tramo, indice) => {
+                  const estado = ESTADOS_RUTA[tramo.estado] || {
+                    texto: tramo.estado,
+                    clase: 'estimado',
+                  };
+                  return (
+                    <li className="route-card" key={`${tramo.desde}-${tramo.hasta}-${indice}`}>
+                      <div className="route-stops">
+                        <span className="route-number">{indice + 1}</span>
+                        <div>
+                          <b>{tramo.desde}</b>
+                          <span>→</span>
+                          <b>{tramo.hasta}</b>
+                        </div>
+                      </div>
+                      <div className="route-metrics">
+                        <span>{formatoDistancia(tramo.distancia_km)}</span>
+                        <span>{formatoDuracion(tramo.duracion_min)}</span>
+                        <span>{PERFILES_RUTA[tramo.perfil] || tramo.perfil}</span>
+                        <span className={`route-badge ${estado.clase}`}>{estado.texto}</span>
+                      </div>
+                      <small className="route-source">Fuente: {tramo.fuente}</small>
+                    </li>
+                  );
+                })}
+              </ol>
             </div>
           )}
           {analysis.preguntas_aclaracion?.length > 0 && (

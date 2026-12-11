@@ -4,7 +4,10 @@ import json
 import math
 import os
 import re
+import threading
+import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from functools import lru_cache
@@ -37,6 +40,22 @@ ALIAS_ZONA = {
     "centro de bogota": {"santa fe", "la candelaria"},
     "centro historico": {"santa fe", "la candelaria"},
 }
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse"
+USER_AGENT_NOMINATIM = "MapaRolo/1.0 (proyecto academico UNIMINUTO)"
+BOGOTA_VIEWBOX = (-74.30, 4.90, -73.95, 4.40)
+ORS_DIRECTIONS_URL = "https://api.openrouteservice.org/v2/directions"
+ORS_MATRIX_URL = "https://api.openrouteservice.org/v2/matrix"
+PERFILES_RUTA = ("foot-walking", "driving-car", "cycling-regular")
+VELOCIDAD_ESTIMADA_KMH = {
+    "foot-walking": 4.5,
+    "cycling-regular": 15.0,
+    "driving-car": 25.0,
+}
+_CACHE_GEOCODIFICACION = {}
+_LOCK_GEOCODIFICACION = threading.Lock()
+_LOCK_NOMINATIM = threading.Lock()
+_ULTIMA_LLAMADA_NOMINATIM = 0.0
 
 
 class ResultadoLugares(list):
@@ -425,6 +444,451 @@ def ideal_para_desde_texto(texto):
     return None
 
 
+def _en_bogota(lat, lon):
+    return 4.0 <= lat <= 4.9 and -74.3 <= lon <= -73.9
+
+
+def _motivo_nominatim(error):
+    if isinstance(error, urllib.error.HTTPError):
+        if error.code == 429:
+            return "Nominatim limitó las solicitudes (HTTP 429)."
+        return f"Nominatim respondió HTTP {error.code}."
+    if isinstance(error, urllib.error.URLError):
+        return f"Sin conexión con Nominatim: {error.reason}."
+    if isinstance(error, TimeoutError):
+        return "Timeout de Nominatim."
+    return f"Error de Nominatim: {type(error).__name__}."
+
+
+def _solicitar_nominatim(url):
+    """Petición serializada para respetar el máximo de 1 solicitud por segundo."""
+
+    global _ULTIMA_LLAMADA_NOMINATIM
+
+    with _LOCK_NOMINATIM:
+        espera = 1.0 - (time.monotonic() - _ULTIMA_LLAMADA_NOMINATIM)
+        if espera > 0:
+            time.sleep(espera)
+        peticion = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": USER_AGENT_NOMINATIM,
+                "Accept": "application/json",
+                "Accept-Language": "es",
+            },
+        )
+        try:
+            with urllib.request.urlopen(peticion, timeout=8) as respuesta:
+                return json.load(respuesta)
+        finally:
+            _ULTIMA_LLAMADA_NOMINATIM = time.monotonic()
+
+
+def geocodificar_lugar(texto):
+    """Convierte una zona o dirección de Bogotá en coordenadas con Nominatim."""
+
+    consulta = " ".join(str(texto or "").split())
+    if not consulta:
+        return {
+            "estado": "error",
+            "motivo": "No hay texto para geocodificar.",
+            "fuente": "OpenStreetMap/Nominatim",
+        }
+
+    clave = _normalizar(consulta)
+    if not clave:
+        return {
+            "estado": "error",
+            "motivo": "El texto no contiene una dirección válida.",
+            "fuente": "OpenStreetMap/Nominatim",
+        }
+
+    with _LOCK_GEOCODIFICACION:
+        if clave in _CACHE_GEOCODIFICACION:
+            return dict(_CACHE_GEOCODIFICACION[clave])
+
+    url = NOMINATIM_URL + "?" + urllib.parse.urlencode({
+        "q": f"{consulta}, Bogotá, Colombia",
+        "format": "jsonv2",
+        "limit": 1,
+        "countrycodes": "co",
+        "viewbox": ",".join(str(valor) for valor in BOGOTA_VIEWBOX),
+        "bounded": 1,
+        "addressdetails": 1,
+    })
+    try:
+        resultados = _solicitar_nominatim(url)
+        if not resultados:
+            return {
+                "estado": "error",
+                "motivo": f"No se encontró «{consulta}» dentro de Bogotá.",
+                "fuente": "OpenStreetMap/Nominatim",
+            }
+        primero = resultados[0]
+        lat = float(primero["lat"])
+        lon = float(primero["lon"])
+        if not _en_bogota(lat, lon):
+            return {
+                "estado": "error",
+                "motivo": f"«{consulta}» quedó fuera del área de Bogotá.",
+                "fuente": "OpenStreetMap/Nominatim",
+            }
+        resultado = {
+            "estado": "ok",
+            "nombre": primero.get("display_name") or consulta,
+            "latitud": round(lat, 6),
+            "longitud": round(lon, 6),
+            "fuente": "OpenStreetMap/Nominatim",
+        }
+        with _LOCK_GEOCODIFICACION:
+            if len(_CACHE_GEOCODIFICACION) >= 200:
+                _CACHE_GEOCODIFICACION.clear()
+            _CACHE_GEOCODIFICACION[clave] = dict(resultado)
+        return resultado
+    except Exception as error:
+        return {
+            "estado": "error",
+            "motivo": _motivo_nominatim(error),
+            "fuente": "OpenStreetMap/Nominatim",
+        }
+
+
+def _coordenadas(valor):
+    if isinstance(valor, dict):
+        lat = valor.get("latitud", valor.get("lat"))
+        lon = valor.get("longitud", valor.get("lon", valor.get("lng")))
+    elif isinstance(valor, (tuple, list)) and len(valor) >= 2:
+        lat, lon = valor[0], valor[1]
+    else:
+        raise ValueError("se esperaba (latitud, longitud)")
+    try:
+        lat = float(lat)
+        lon = float(lon)
+    except (TypeError, ValueError) as error:
+        raise ValueError("coordenadas no numéricas") from error
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise ValueError("coordenadas fuera de rango")
+    return lat, lon
+
+
+def _haversine_km(lat1, lon1, lat2, lon2):
+    radio_tierra = 6371.0088
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    a = (
+        math.sin(dphi / 2) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    )
+    return 2 * radio_tierra * math.asin(math.sqrt(a))
+
+
+def _motivo_ors(error):
+    if isinstance(error, urllib.error.HTTPError):
+        if error.code == 429:
+            return "Límite de OpenRouteService excedido (HTTP 429)."
+        if error.code in (401, 403):
+            return f"OpenRouteService rechazó la clave (HTTP {error.code})."
+        return f"OpenRouteService respondió HTTP {error.code}."
+    if isinstance(error, urllib.error.URLError):
+        return f"Sin conexión con OpenRouteService: {error.reason}."
+    if isinstance(error, TimeoutError):
+        return "Timeout de OpenRouteService."
+    return f"Error de OpenRouteService: {type(error).__name__}."
+
+
+def _ruta_estimada(origen, destino, perfil, motivo):
+    lat1, lon1 = _coordenadas(origen)
+    lat2, lon2 = _coordenadas(destino)
+    distancia = _haversine_km(lat1, lon1, lat2, lon2)
+    velocidad = VELOCIDAD_ESTIMADA_KMH.get(perfil, 4.5)
+    duracion = (distancia / velocidad) * 60
+    return {
+        "estado": "estimado",
+        "distancia_km": round(distancia, 2),
+        "duracion_min": round(duracion, 1),
+        "perfil": perfil,
+        "fuente": "Haversine (estimación en línea recta, no ruta real)",
+        "motivo": motivo,
+        "estimacion": "estimación en línea recta, no ruta real",
+        "velocidad_kmh": velocidad,
+    }
+
+
+def _error_ruta(perfil, motivo):
+    return {
+        "estado": "error",
+        "distancia_km": None,
+        "duracion_min": None,
+        "perfil": perfil,
+        "fuente": "OpenRouteService",
+        "motivo": motivo,
+    }
+
+
+def _solicitar_ors(url, payload):
+    clave = (os.getenv("ORS_API_KEY") or "").strip()
+    if not clave:
+        raise ValueError("ORS_API_KEY no configurada")
+    peticion = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": clave,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(peticion, timeout=10) as respuesta:
+        return json.load(respuesta)
+
+
+def calcular_ruta(origen, destino, perfil="foot-walking"):
+    """Calcula una ruta real con ORS o una estimación Haversine si falla."""
+
+    perfil = str(perfil or "foot-walking").strip().lower()
+    if perfil not in PERFILES_RUTA:
+        return _error_ruta(perfil, f"Perfil no válido: {perfil}.")
+    try:
+        lat1, lon1 = _coordenadas(origen)
+        lat2, lon2 = _coordenadas(destino)
+    except ValueError as error:
+        return _error_ruta(perfil, f"Coordenadas inválidas: {error}.")
+
+    if not (os.getenv("ORS_API_KEY") or "").strip():
+        return _ruta_estimada(
+            (lat1, lon1),
+            (lat2, lon2),
+            perfil,
+            "ORS_API_KEY no configurada; se usa una estimación en línea recta.",
+        )
+
+    try:
+        respuesta = _solicitar_ors(
+            f"{ORS_DIRECTIONS_URL}/{perfil}",
+            {"coordinates": [[lon1, lat1], [lon2, lat2]]},
+        )
+        rutas = respuesta.get("routes") or []
+        if not rutas:
+            raise ValueError("respuesta sin routes")
+        resumen = rutas[0].get("summary") or {}
+        distancia = float(resumen["distance"]) / 1000
+        duracion = float(resumen["duration"]) / 60
+        return {
+            "estado": "ok",
+            "distancia_km": round(distancia, 2),
+            "duracion_min": round(duracion, 1),
+            "perfil": perfil,
+            "fuente": "OpenRouteService",
+        }
+    except Exception as error:
+        return _ruta_estimada(
+            (lat1, lon1),
+            (lat2, lon2),
+            perfil,
+            _motivo_ors(error),
+        )
+
+
+def calcular_distancias(origen, destinos, perfil="foot-walking"):
+    """Calcula distancias a varios destinos; devuelve una lista de resultados."""
+
+    perfil = str(perfil or "foot-walking").strip().lower()
+    destinos = list(destinos or [])
+    if perfil not in PERFILES_RUTA:
+        return [
+            {**_error_ruta(perfil, f"Perfil no válido: {perfil}."), "destino": destino}
+            for destino in destinos
+        ]
+    if not destinos:
+        return []
+    try:
+        lat_origen, lon_origen = _coordenadas(origen)
+        coordenadas_destino = [_coordenadas(destino) for destino in destinos]
+    except ValueError as error:
+        return [
+            {**_error_ruta(perfil, f"Coordenadas inválidas: {error}."), "destino": destino}
+            for destino in destinos
+        ]
+
+    if not (os.getenv("ORS_API_KEY") or "").strip():
+        return [
+            {
+                **_ruta_estimada(
+                    (lat_origen, lon_origen),
+                    destino,
+                    perfil,
+                    "ORS_API_KEY no configurada; se usa una estimación en línea recta.",
+                ),
+                "destino": destino_original,
+            }
+            for destino, destino_original in zip(coordenadas_destino, destinos)
+        ]
+
+    try:
+        respuesta = _solicitar_ors(
+            f"{ORS_MATRIX_URL}/{perfil}",
+            {
+                "locations": [
+                    [lon_origen, lat_origen],
+                    *[[lon, lat] for lat, lon in coordenadas_destino],
+                ],
+                "sources": [0],
+                "destinations": list(range(1, len(coordenadas_destino) + 1)),
+                "metrics": ["distance", "duration"],
+            },
+        )
+        distancias = (respuesta.get("distances") or [[]])[0]
+        duraciones = (respuesta.get("durations") or [[]])[0]
+    except Exception as error:
+        motivo = _motivo_ors(error)
+        return [
+            {
+                **_ruta_estimada((lat_origen, lon_origen), destino, perfil, motivo),
+                "destino": destino_original,
+            }
+            for destino, destino_original in zip(coordenadas_destino, destinos)
+        ]
+
+    resultados = []
+    for indice, (destino, destino_original) in enumerate(zip(coordenadas_destino, destinos)):
+        if (
+            indice < len(distancias)
+            and indice < len(duraciones)
+            and distancias[indice] is not None
+            and duraciones[indice] is not None
+        ):
+            resultados.append({
+                "estado": "ok",
+                "distancia_km": round(float(distancias[indice]) / 1000, 2),
+                "duracion_min": round(float(duraciones[indice]) / 60, 1),
+                "perfil": perfil,
+                "fuente": "OpenRouteService",
+                "destino": destino_original,
+            })
+        else:
+            resultados.append({
+                **_ruta_estimada(
+                    (lat_origen, lon_origen),
+                    destino,
+                    perfil,
+                    "OpenRouteService no devolvió ruta para este destino.",
+                ),
+                "destino": destino_original,
+            })
+    return resultados
+
+
+def perfil_desde_texto(texto):
+    normal = _normalizar(texto)
+    if re.search(r"\b(bici|bicicleta|bicicletas|ciclovia|cicloruta)\b", normal):
+        return "cycling-regular"
+    if re.search(r"\b(carro|auto|automovil|conducir|vehiculo|vehiculos|taxi)\b", normal):
+        return "driving-car"
+    return "foot-walking"
+
+
+def _dato_lugar(lugar, clave):
+    if isinstance(lugar, dict):
+        return lugar.get(clave)
+    return getattr(lugar, clave, None)
+
+
+def ordenar_y_calcular_tramos(lugares, perfil="foot-walking"):
+    """Ordena paradas por cercanía y calcula tramos consecutivos.
+
+    ``lugares`` debe contener diccionarios con nombre, latitud y longitud.
+    Retorna (lugares_ordenados, tramos, trazas). Si hay menos de dos
+    coordenadas válidas, conserva el orden y no calcula tramos.
+    """
+
+    lugares = list(lugares or [])
+    perfil = str(perfil or "foot-walking").strip().lower()
+    if perfil not in PERFILES_RUTA:
+        perfil = "foot-walking"
+
+    validos = []
+    indices_validos = set()
+    for indice, lugar in enumerate(lugares):
+        nombre = str(_dato_lugar(lugar, "nombre") or "").strip()
+        try:
+            lat = float(_dato_lugar(lugar, "latitud"))
+            lon = float(_dato_lugar(lugar, "longitud"))
+        except (TypeError, ValueError):
+            continue
+        if not nombre or not _en_bogota(lat, lon):
+            continue
+        copia = dict(lugar) if isinstance(lugar, dict) else {
+            "nombre": nombre,
+            "latitud": lat,
+            "longitud": lon,
+        }
+        copia["nombre"] = nombre
+        copia["latitud"] = lat
+        copia["longitud"] = lon
+        validos.append(copia)
+        indices_validos.add(indice)
+
+    if len(validos) < 2:
+        return lugares, [], []
+
+    ordenados = [validos[0]]
+    pendientes = validos[1:]
+    while pendientes:
+        actual = ordenados[-1]
+        siguiente = min(
+            pendientes,
+            key=lambda lugar: _haversine_km(
+                actual["latitud"],
+                actual["longitud"],
+                lugar["latitud"],
+                lugar["longitud"],
+            ),
+        )
+        ordenados.append(siguiente)
+        pendientes.remove(siguiente)
+
+    tramos = []
+    trazas = []
+    for desde, hasta in zip(ordenados, ordenados[1:]):
+        inicio = time.perf_counter()
+        resultado = calcular_ruta(
+            (desde["latitud"], desde["longitud"]),
+            (hasta["latitud"], hasta["longitud"]),
+            perfil,
+        )
+        duracion_ms = int(round((time.perf_counter() - inicio) * 1000))
+        tramo = {
+            "desde": desde["nombre"],
+            "hasta": hasta["nombre"],
+            "distancia_km": resultado.get("distancia_km"),
+            "duracion_min": resultado.get("duracion_min"),
+            "perfil": resultado.get("perfil", perfil),
+            "estado": resultado.get("estado", "error"),
+            "fuente": resultado.get("fuente", "OpenRouteService"),
+        }
+        tramos.append(tramo)
+        trazas.append({
+            "herramienta": "ruta",
+            "parametros": {
+                "origen": desde["nombre"],
+                "destino": hasta["nombre"],
+                "perfil": perfil,
+            },
+            "estado": tramo["estado"],
+            "duracion_ms": duracion_ms,
+            "resultado": tramo,
+            "motivo": resultado.get("motivo", ""),
+        })
+
+    restantes = [
+        lugar for indice, lugar in enumerate(lugares) if indice not in indices_validos
+    ]
+    return [*ordenados, *restantes], tramos, trazas
+
+
 def clima_bogota():
     url = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
         "latitude": 4.711,
@@ -454,14 +918,43 @@ def clima_bogota():
 
 
 def ubicacion(lat, lon):
-    url = "https://nominatim.openstreetmap.org/reverse?" + urllib.parse.urlencode(
-        dict(lat=lat, lon=lon, format="jsonv2")
+    """Geocodificación inversa con el mismo límite y User-Agent de Nominatim."""
+
+    try:
+        lat = float(lat)
+        lon = float(lon)
+    except (TypeError, ValueError):
+        return {
+            "estado": "error",
+            "motivo": "Coordenadas inválidas.",
+            "fuente": "OpenStreetMap/Nominatim",
+        }
+    url = NOMINATIM_REVERSE_URL + "?" + urllib.parse.urlencode(
+        dict(lat=lat, lon=lon, format="jsonv2", zoom=18, addressdetails=1)
     )
-    with urllib.request.urlopen(
-        urllib.request.Request(
-            url,
-            headers={"User-Agent": "MapaRolo/1.0 (actividad universitaria)"},
-        ),
-        timeout=8,
-    ) as r:
-        return json.load(r).get("display_name", "No disponible")
+    try:
+        datos = _solicitar_nominatim(url)
+        direccion = datos.get("display_name")
+        if not direccion:
+            return {
+                "estado": "error",
+                "motivo": "Nominatim no devolvió una dirección.",
+                "lat": lat,
+                "lon": lon,
+                "fuente": "OpenStreetMap/Nominatim",
+            }
+        return {
+            "estado": "ok",
+            "direccion": direccion,
+            "lat": lat,
+            "lon": lon,
+            "fuente": "OpenStreetMap/Nominatim",
+        }
+    except Exception as error:
+        return {
+            "estado": "error",
+            "motivo": _motivo_nominatim(error),
+            "lat": lat,
+            "lon": lon,
+            "fuente": "OpenStreetMap/Nominatim",
+        }

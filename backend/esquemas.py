@@ -19,6 +19,16 @@ class LugarSugerido(BaseModel):
     fuente: str
 
 
+class Tramo(BaseModel):
+    desde: str
+    hasta: str
+    distancia_km: float | None = None
+    duracion_min: float | None = None
+    perfil: Literal["foot-walking", "driving-car", "cycling-regular"]
+    estado: Literal["ok", "estimado", "error"]
+    fuente: str
+
+
 class DiagnosticoTuristico(BaseModel):
     """Salida del primer agente. No incluye la recomendación final."""
 
@@ -27,13 +37,16 @@ class DiagnosticoTuristico(BaseModel):
     presupuesto_cop: int | None = None
     tiempo_disponible_horas: float | None = None
     zona_preferida: str | None = None
+    consulta_geocodificacion: str | None = None
     zona_origen: Literal["usuario", "ubicacion", "no_indicada"] = "no_indicada"
     informacion_suficiente: bool
     preguntas_aclaracion: list[str]
     contradicciones: list[str]
     fuera_de_alcance: bool
     resumen: str
-    herramientas: list[Literal["lugares", "rag", "clima", "ubicacion"]] = Field(default_factory=list)
+    herramientas: list[
+        Literal["lugares", "rag", "clima", "ubicacion", "geocodificar", "ruta"]
+    ] = Field(default_factory=list)
 
 
 class ResolucionTuristica(BaseModel):
@@ -59,3 +72,4 @@ class AnalisisTuristico(BaseModel):
     resumen: str
     recomendacion: str
     lugares_sugeridos: list[LugarSugerido]
+    tramos: list[Tramo] = Field(default_factory=list)

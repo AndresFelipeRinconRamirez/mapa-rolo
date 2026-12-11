@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -22,6 +23,8 @@ from inteligencia import (
     indexar,
     indexar_datos_iniciales,
     nivel_costo_para_presupuesto,
+    ordenar_y_calcular_tramos,
+    perfil_desde_texto,
     recuperar,
 )
 
@@ -454,25 +457,58 @@ def procesar(datos, imagen=None):
                 "resultado": "Clasificación por palabras clave; no se ejecutó Gemini.",
             }
         ]
+        tramos = []
         if not analisis.fuera_de_alcance:
+            inicio = time.perf_counter()
             resultado_lugares = consultar_lugares(**parametros_lugares)
+            duracion_lugares = int(round((time.perf_counter() - inicio) * 1000))
             traza.append({
                 "herramienta": "lugares",
                 "parametros": parametros_lugares,
                 "estado": "ok",
+                "duracion_ms": duracion_lugares,
                 "resultados": len(resultado_lugares),
                 "motivo": getattr(resultado_lugares, "motivo", ""),
+                "resultado": list(resultado_lugares),
             })
+            perfil = perfil_desde_texto(
+                f"{datos['subject']} {datos['description']}"
+            )
+            ordenados, tramos, trazas_ruta = ordenar_y_calcular_tramos(
+                list(resultado_lugares), perfil
+            )
+            orden_nombres = {
+                str(lugar.get("nombre", "")).strip().lower(): indice
+                for indice, lugar in enumerate(ordenados)
+                if isinstance(lugar, dict) and lugar.get("nombre")
+            }
+            lugares_ordenados = sorted(
+                analisis.lugares_sugeridos,
+                key=lambda lugar: orden_nombres.get(
+                    lugar.nombre.strip().lower(), len(orden_nombres) + 1
+                ),
+            )
+            datos_analisis = analisis.model_dump()
+            datos_analisis["lugares_sugeridos"] = [
+                lugar.model_dump() for lugar in lugares_ordenados
+            ]
+            datos_analisis["tramos"] = tramos
+            analisis = AnalisisTuristico.model_validate(datos_analisis)
+            traza.extend(trazas_ruta)
+        fuentes_demo = {
+            "lugares": [lugar.model_dump() for lugar in analisis.lugares_sugeridos]
+        }
+        if tramos:
+            fuentes_demo["ruta"] = tramos
         respuesta = {
             "analysis": analisis.model_dump(),
             "mode": "demo",
             "traza": traza,
-            "fuentes": {
-                "lugares": [lugar.model_dump() for lugar in analisis.lugares_sugeridos]
-            },
+            "fuentes": fuentes_demo,
             "warning": (
                 "Modo demostración: no se ejecutó Gemini. Los lugares provienen del dataset "
-                "propio y deben verificarse en canales oficiales."
+                "propio y deben verificarse en canales oficiales. Los tramos usan "
+                "OpenRouteService o una estimación en línea recta si el servicio no está disponible."
             ),
         }
     respuesta["id"] = guardar({**datos, **respuesta})
