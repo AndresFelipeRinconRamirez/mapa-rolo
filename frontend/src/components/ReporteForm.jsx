@@ -23,7 +23,7 @@ export default function ReporteForm({ setImagen, coords, onLocation, subject, de
       <div className="form-hint">
         <span>⌁</span> La calidad del plan depende de los detalles que describas.
       </div>
-      <button className="primary-btn submit-btn" disabled={loading || saved}>{loading ? 'Analizando…' : saved ? 'Plan guardado' : 'Crear plan'} <span>→</span>
+      <button className="primary-btn submit-btn" disabled={loading || saved}>{loading ? 'Analizando…' : saved ? 'Plan creado' : 'Crear plan'} <span>→</span>
       </button>
       {error && <div className="error-box">{error}</div>}
     </form>

@@ -130,6 +130,7 @@ def test_verificador_rechaza_y_solo_hay_una_correccion(monkeypatch, lugar_datase
         datos,
         motor="gemini",
         observaciones=None,
+        meta=None,
     ):
         llamadas_planificador.append(observaciones)
         return agentes.planificador_demo(
@@ -174,3 +175,50 @@ def test_verificador_rechaza_y_solo_hay_una_correccion(monkeypatch, lugar_datase
     assert sum(
         1 for paso in respuesta["traza"] if paso.get("nombre") == "Verificador"
     ) == 2
+
+
+def test_verificacion_determinista_aprobada_no_llama_a_gemini(
+    monkeypatch,
+    lugar_dataset,
+):
+    diagnostico = _diagnostico(CONSULTA_VALIDA)
+    diagnostico["herramientas"] = ["lugares"]
+    fuentes = {"lugares": [dict(lugar_dataset)]}
+    plan = agentes.planificador_demo(diagnostico, fuentes, CONSULTA_VALIDA)
+    llamadas = []
+
+    def generar_no_permitido(*args, **kwargs):
+        llamadas.append((args, kwargs))
+        raise AssertionError("No debe llamarse a Gemini con verificación determinista")
+
+    monkeypatch.setattr(agentes, "generar", generar_no_permitido)
+    monkeypatch.setattr(
+        orquestador,
+        "ejecutar_analista",
+        lambda *args, **kwargs: dict(diagnostico),
+    )
+    monkeypatch.setattr(
+        orquestador,
+        "ejecutar_planificador",
+        lambda *args, **kwargs: dict(plan),
+    )
+    monkeypatch.setattr(
+        orquestador,
+        "consultar_lugares",
+        lambda **kwargs: ResultadoLugares([dict(lugar_dataset)]),
+    )
+
+    respuesta = orquestador._flujo(CONSULTA_VALIDA, None, "gemini")
+
+    assert llamadas == []
+    assert respuesta["verificacion"]["aprobado"] is True
+    assert respuesta["verificacion"]["metodo"] == "determinista"
+    assert any(
+        paso.get("nombre") == "verificacion_determinista"
+        for paso in respuesta["traza"]
+    )
+    assert not any(
+        paso.get("tipo") == "llamada_gemini"
+        and paso.get("nombre") == "gemini_verificador"
+        for paso in respuesta["traza"]
+    )

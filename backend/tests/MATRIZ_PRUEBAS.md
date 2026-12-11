@@ -2,7 +2,7 @@
 
 Fecha de ejecución: 2026-12-11  
 Comando: `.\venv\Scripts\python.exe -m pytest -v`  
-Resultado general: **32 passed, 0 failed, 5 warnings** (pytest 8.4.2, Python 3.15.2).  
+Resultado general: **34 passed, 0 failed, 5 warnings** (pytest 8.4.2, Python 3.15.2).
 Salida completa: [`resultados_pruebas.txt`](./resultados_pruebas.txt)
 
 Las pruebas usan una base temporal mediante `MAPAROLO_DB` y no llaman a Gemini, Nominatim ni ORS reales: por defecto trabajan en modo demo y los servicios externos están simulados con `monkeypatch`.
@@ -41,6 +41,8 @@ Las pruebas usan una base temporal mediante `MAPAROLO_DB` y no llaman a Gemini, 
 | 30 | Sin Gemini | `GEMINI_API_KEY` vacía | Modo demo; decisión `seleccionar_motor` registrada | OK | `backend/tests/test_servicios_externos.py::test_sin_gemini_usa_demo_y_lo_registra` |
 | 31 | Gemini caído | Clave simulada y `generar` lanza excepción | Fallback a demo; decisión `fallback_modo_demo` registrada | OK | `backend/tests/test_servicios_externos.py::test_gemini_caido_hace_fallback_y_lo_registra` |
 | 32 | Traza persistida y sin razonamiento interno | Dos consultas (válida y fuera de alcance) | `GET /api/reportes` devuelve agentes, herramientas, fuentes, estado y duración; sin cadenas internas | OK | `backend/tests/test_traza.py::test_traza_persistida_de_cada_procesamiento` |
+| 33 | Geocodificación local sin Nominatim | “La Candelaria” y `_solicitar_nominatim` simulado para fallar | Centroide del dataset propio; 0,35 km de la Plaza de Bolívar; sin red | OK | `backend/tests/test_servicios_externos.py::test_geocodificar_zona_conocida_no_usa_nominatim` |
+| 34 | Verificación determinista sin Gemini | Plan válido con evidencia; `generar` simulado para fallar si se invoca | Verificación aprobada por reglas; traza `verificacion_determinista`; cero llamadas a Gemini | OK | `backend/tests/test_orquestador.py::test_verificacion_determinista_aprobada_no_llama_a_gemini` |
 
 ## Ejecución
 

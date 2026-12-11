@@ -180,8 +180,35 @@ def _resumen_plan(plan):
 def _resumen_verificacion(verificacion):
     return {
         "aprobado": verificacion.get("aprobado"),
+        "metodo": verificacion.get("metodo", "determinista"),
         "observaciones": verificacion.get("observaciones") or [],
     }
+
+
+def _paso_gemini(nombre, meta, **extra):
+    if not meta:
+        return None
+    return _paso(
+        "llamada_gemini",
+        nombre,
+        {
+            "modelo": meta.get("modelo"),
+            "max_output_tokens": meta.get("max_output_tokens"),
+            "thinking_budget": meta.get("thinking_budget"),
+            "timeout_ms": meta.get("timeout_ms"),
+            "intentos": meta.get("intentos"),
+        },
+        {
+            "tokens_entrada": meta.get("tokens_entrada"),
+            "tokens_salida": meta.get("tokens_salida"),
+            "tokens_pensamiento": meta.get("tokens_pensamiento"),
+        },
+        estado=meta.get("estado", "ok"),
+        duracion_ms=meta.get("duracion_ms", 0),
+        motivo=meta.get("motivo", ""),
+        reintentos=meta.get("reintentos", 0),
+        **extra,
+    )
 
 
 def _agregar_trazas_ruta(traza, trazas_ruta, intento=1):
@@ -250,8 +277,10 @@ def _flujo(consulta, imagen, motor):
     fuentes: dict = {}
 
     # 1. Agente Analista.
+    meta_analista = {}
     inicio = time.perf_counter()
-    diagnostico = ejecutar_analista(consulta, imagen, motor)
+    opciones_meta = {"meta": meta_analista} if motor == "gemini" else {}
+    diagnostico = ejecutar_analista(consulta, imagen, motor, **opciones_meta)
     duracion_ms = int(round((time.perf_counter() - inicio) * 1000))
     diagnostico["zona_origen"] = _zona_origen(diagnostico, consulta)
     traza.append(
@@ -269,6 +298,8 @@ def _flujo(consulta, imagen, motor):
             duracion_ms=duracion_ms,
         )
     )
+    if meta_analista:
+        traza.append(_paso_gemini("gemini_analista", meta_analista))
 
     # Decisión (a): fuera de alcance detiene todo.
     if diagnostico.get("fuera_de_alcance"):
@@ -537,8 +568,16 @@ def _flujo(consulta, imagen, motor):
             )
 
     # 2. Agente Planificador.
+    meta_planificador = {}
     inicio = time.perf_counter()
-    propuesta = ejecutar_planificador(diagnostico, fuentes, consulta, motor)
+    opciones_meta = {"meta": meta_planificador} if motor == "gemini" else {}
+    propuesta = ejecutar_planificador(
+        diagnostico,
+        fuentes,
+        consulta,
+        motor,
+        **opciones_meta,
+    )
     plan, trazas_ruta, _ = preparar_plan(
         propuesta,
         diagnostico,
@@ -560,6 +599,8 @@ def _flujo(consulta, imagen, motor):
             intento=1,
         )
     )
+    if meta_planificador:
+        traza.append(_paso_gemini("gemini_planificador", meta_planificador, intento=1))
     _agregar_trazas_ruta(traza, trazas_ruta, intento=1)
 
     if not plan.get("tramos") and (
@@ -578,9 +619,16 @@ def _flujo(consulta, imagen, motor):
         )
 
     # 3. Agente Verificador y una única corrección.
+    meta_verificador = {}
     inicio = time.perf_counter()
+    opciones_meta = {"meta": meta_verificador} if motor == "gemini" else {}
     verificacion = ejecutar_verificador(
-        diagnostico, plan, fuentes, consulta, motor
+        diagnostico,
+        plan,
+        fuentes,
+        consulta,
+        motor,
+        **opciones_meta,
     )
     duracion_verificacion = int(round((time.perf_counter() - inicio) * 1000))
     traza.append(
@@ -597,6 +645,25 @@ def _flujo(consulta, imagen, motor):
             intento=1,
         )
     )
+    if verificacion.get("metodo") == "determinista":
+        traza.append(
+            _decision(
+                "verificacion_determinista",
+                {"aprobado": verificacion.get("aprobado")},
+                "Verificación completada sin llamada al modelo.",
+                "Los chequeos deterministas pasaron sin advertencias.",
+            )
+        )
+    elif meta_verificador:
+        traza.append(_paso_gemini("gemini_verificador", meta_verificador, intento=1))
+        traza.append(
+            _decision(
+                "verificador_llm_consultado",
+                {"chequeos": verificacion.get("observaciones") or []},
+                "El Verificador LLM revisó el resumen compacto.",
+                "Los chequeos deterministas detectaron ambigüedad o advertencias.",
+            )
+        )
     intentos = 1
     advertencias: list[str] = []
 
@@ -620,13 +687,16 @@ def _flujo(consulta, imagen, motor):
             )
         )
 
+        meta_planificador = {}
         inicio = time.perf_counter()
+        opciones_meta = {"meta": meta_planificador} if motor == "gemini" else {}
         propuesta = ejecutar_planificador(
             diagnostico,
             fuentes,
             consulta,
             motor,
             observaciones=verificacion.get("observaciones") or [],
+            **opciones_meta,
         )
         plan, trazas_ruta, _ = preparar_plan(
             propuesta,
@@ -650,11 +720,22 @@ def _flujo(consulta, imagen, motor):
                 intento=2,
             )
         )
+        if meta_planificador:
+            traza.append(
+                _paso_gemini("gemini_planificador", meta_planificador, intento=2)
+            )
         _agregar_trazas_ruta(traza, trazas_ruta, intento=2)
 
+        meta_verificador = {}
         inicio = time.perf_counter()
+        opciones_meta = {"meta": meta_verificador} if motor == "gemini" else {}
         verificacion = ejecutar_verificador(
-            diagnostico, plan, fuentes, consulta, motor
+            diagnostico,
+            plan,
+            fuentes,
+            consulta,
+            motor,
+            **opciones_meta,
         )
         duracion_verificacion = int(round((time.perf_counter() - inicio) * 1000))
         traza.append(
@@ -671,6 +752,27 @@ def _flujo(consulta, imagen, motor):
                 intento=2,
             )
         )
+        if verificacion.get("metodo") == "determinista":
+            traza.append(
+                _decision(
+                    "verificacion_determinista",
+                    {"aprobado": verificacion.get("aprobado"), "intento": 2},
+                    "Verificación completada sin llamada al modelo.",
+                    "Los chequeos deterministas pasaron sin advertencias.",
+                )
+            )
+        elif meta_verificador:
+            traza.append(
+                _paso_gemini("gemini_verificador", meta_verificador, intento=2)
+            )
+            traza.append(
+                _decision(
+                    "verificador_llm_consultado",
+                    {"chequeos": verificacion.get("observaciones") or [], "intento": 2},
+                    "El Verificador LLM revisó el resumen compacto.",
+                    "Los chequeos deterministas detectaron ambigüedad o advertencias.",
+                )
+            )
         intentos = 2
 
         if verificacion.get("aprobado"):
@@ -726,6 +828,7 @@ def _flujo(consulta, imagen, motor):
         fuentes,
         {
             "aprobado": bool(verificacion.get("aprobado")),
+            "metodo": verificacion.get("metodo", "determinista"),
             "intentos": intentos,
             "observaciones": verificacion.get("observaciones") or [],
         },
@@ -744,19 +847,34 @@ def orquestar(consulta, imagen=None):
             )
             return respuesta
         except Exception as error:
+            motivo = getattr(error, "motivo", None) or (
+                f"Fallo de Gemini: {type(error).__name__}: {_recortar(error, 180)}"
+            )
+            meta_error = getattr(error, "meta", None) or {}
             respuesta = _flujo(consulta, imagen, "demo")
             respuesta["mode"] = "demo"
             respuesta["warning"] = (
-                "Gemini no pudo completar el procesamiento. Se usó el modo demo. "
-                + MENSAJE_DEMO
+                f"{motivo}. Se usó el modo demo; verifica los datos en fuentes oficiales."
             )
+            entrada = {"motor_intentado": "gemini"}
+            if meta_error:
+                entrada["error_gemini"] = {
+                    clave: meta_error.get(clave)
+                    for clave in (
+                        "modelo",
+                        "duracion_ms",
+                        "tokens_entrada",
+                        "tokens_salida",
+                        "reintentos",
+                    )
+                }
             respuesta["traza"].insert(
                 0,
                 _decision(
                     "fallback_modo_demo",
-                    {"motor_intentado": "gemini"},
+                    entrada,
                     "Se ejecutó el flujo demo completo.",
-                    f"Fallo de Gemini: {type(error).__name__}: {_recortar(error, 180)}",
+                    motivo,
                     estado="error",
                 ),
             )

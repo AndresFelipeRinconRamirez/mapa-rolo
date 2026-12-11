@@ -1,41 +1,43 @@
-============================= test session starts =============================
+﻿============================= test session starts =============================
 platform win32 -- Python 3.15.2, pytest-8.4.2, pluggy-1.7.0 -- C:\Users\user\Documents\Nexo-IA\backend\venv\Scripts\python.exe
 cachedir: .pytest_cache
 rootdir: C:\Users\user\Documents\Nexo-IA\backend
 plugins: anyio-4.16.0
-collecting ... collected 32 items
+collecting ... collected 34 items
 
-tests/test_acciones.py::test_guardado_requiere_confirmacion_explicita PASSED [  3%]
-tests/test_acciones.py::test_guardado_confirmado_hash_listado_y_duplicado PASSED [  6%]
-tests/test_chat.py::test_chat_recibe_contexto_marca_no_verificado_y_guarda_ambos_mensajes PASSED [  9%]
-tests/test_orquestador.py::test_fuera_de_alcance_detiene_el_flujo PASSED [ 12%]
-tests/test_orquestador.py::test_falta_de_informacion_detiene_antes_de_planificar PASSED [ 15%]
-tests/test_orquestador.py::test_replanifica_una_sola_vez_si_lugares_devuelve_cero PASSED [ 18%]
-tests/test_orquestador.py::test_verificador_rechaza_y_solo_hay_una_correccion PASSED [ 21%]
-tests/test_persistencia.py::test_historial_sobrevive_al_reinicio_de_la_aplicacion PASSED [ 25%]
-tests/test_rag.py::test_txt_y_csv_se_indexan_y_recuperan PASSED          [ 28%]
-tests/test_rag.py::test_el_chat_cita_la_fuente_recuperada PASSED         [ 31%]
-tests/test_rag.py::test_formato_no_permitido_se_rechaza PASSED           [ 34%]
-tests/test_respuestas.py::test_entrada_valida_cumple_esquema PASSED      [ 37%]
-tests/test_respuestas.py::test_informacion_insuficiente_pregunta_y_no_planifica PASSED [ 40%]
-tests/test_respuestas.py::test_informacion_contradictoria_pregunta_y_no_planifica PASSED [ 43%]
-tests/test_respuestas.py::test_fuera_de_alcance_no_ejecuta_herramientas PASSED [ 46%]
+tests/test_acciones.py::test_guardado_requiere_confirmacion_explicita PASSED [  2%]
+tests/test_acciones.py::test_guardado_confirmado_hash_listado_y_duplicado PASSED [  5%]
+tests/test_chat.py::test_chat_recibe_contexto_marca_no_verificado_y_guarda_ambos_mensajes PASSED [  8%]
+tests/test_orquestador.py::test_fuera_de_alcance_detiene_el_flujo PASSED [ 11%]
+tests/test_orquestador.py::test_falta_de_informacion_detiene_antes_de_planificar PASSED [ 14%]
+tests/test_orquestador.py::test_replanifica_una_sola_vez_si_lugares_devuelve_cero PASSED [ 17%]
+tests/test_orquestador.py::test_verificador_rechaza_y_solo_hay_una_correccion PASSED [ 20%]
+tests/test_orquestador.py::test_verificacion_determinista_aprobada_no_llama_a_gemini PASSED [ 23%]
+tests/test_persistencia.py::test_historial_sobrevive_al_reinicio_de_la_aplicacion PASSED [ 26%]
+tests/test_rag.py::test_txt_y_csv_se_indexan_y_recuperan PASSED          [ 29%]
+tests/test_rag.py::test_el_chat_cita_la_fuente_recuperada PASSED         [ 32%]
+tests/test_rag.py::test_formato_no_permitido_se_rechaza PASSED           [ 35%]
+tests/test_respuestas.py::test_entrada_valida_cumple_esquema PASSED      [ 38%]
+tests/test_respuestas.py::test_informacion_insuficiente_pregunta_y_no_planifica PASSED [ 41%]
+tests/test_respuestas.py::test_informacion_contradictoria_pregunta_y_no_planifica PASSED [ 44%]
+tests/test_respuestas.py::test_fuera_de_alcance_no_ejecuta_herramientas PASSED [ 47%]
 tests/test_respuestas.py::test_entradas_invalidas_devuelven_4xx_controlado PASSED [ 50%]
-tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[400-OpenRouteService respondi\xf3 HTTP 400] PASSED [ 53%]
-tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[401-clave inv\xe1lida o sin permiso] PASSED [ 56%]
-tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[403-clave inv\xe1lida o sin permiso] PASSED [ 59%]
-tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[404-OpenRouteService respondi\xf3 HTTP 404] PASSED [ 62%]
-tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[410-URL del servicio obsoleta] PASSED [ 65%]
-tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[429-l\xedmite de cuota excedido] PASSED [ 68%]
-tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[500-OpenRouteService respondi\xf3 HTTP 500] PASSED [ 71%]
-tests/test_servicios_externos.py::test_ors_timeout_se_convierte_en_estimacion[error0] PASSED [ 75%]
-tests/test_servicios_externos.py::test_ors_timeout_se_convierte_en_estimacion[error1] PASSED [ 78%]
-tests/test_servicios_externos.py::test_ors_sin_clave_usa_haversine_sin_excepcion PASSED [ 81%]
-tests/test_servicios_externos.py::test_ors_5xx_tambien_afecta_a_matriz PASSED [ 84%]
-tests/test_servicios_externos.py::test_nominatim_caido_el_flujo_continua PASSED [ 87%]
-tests/test_servicios_externos.py::test_open_meteo_caido_genera_plan_sin_clima PASSED [ 90%]
-tests/test_servicios_externos.py::test_sin_gemini_usa_demo_y_lo_registra PASSED [ 93%]
-tests/test_servicios_externos.py::test_gemini_caido_hace_fallback_y_lo_registra PASSED [ 96%]
+tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[400-OpenRouteService respondi\xf3 HTTP 400] PASSED [ 52%]
+tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[401-clave inv\xe1lida o sin permiso] PASSED [ 55%]
+tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[403-clave inv\xe1lida o sin permiso] PASSED [ 58%]
+tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[404-OpenRouteService respondi\xf3 HTTP 404] PASSED [ 61%]
+tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[410-URL del servicio obsoleta] PASSED [ 64%]
+tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[429-l\xedmite de cuota excedido] PASSED [ 67%]
+tests/test_servicios_externos.py::test_ors_errores_http_se_convierten_en_estimacion[500-OpenRouteService respondi\xf3 HTTP 500] PASSED [ 70%]
+tests/test_servicios_externos.py::test_ors_timeout_se_convierte_en_estimacion[error0] PASSED [ 73%]
+tests/test_servicios_externos.py::test_ors_timeout_se_convierte_en_estimacion[error1] PASSED [ 76%]
+tests/test_servicios_externos.py::test_ors_sin_clave_usa_haversine_sin_excepcion PASSED [ 79%]
+tests/test_servicios_externos.py::test_ors_5xx_tambien_afecta_a_matriz PASSED [ 82%]
+tests/test_servicios_externos.py::test_nominatim_caido_el_flujo_continua PASSED [ 85%]
+tests/test_servicios_externos.py::test_open_meteo_caido_genera_plan_sin_clima PASSED [ 88%]
+tests/test_servicios_externos.py::test_sin_gemini_usa_demo_y_lo_registra PASSED [ 91%]
+tests/test_servicios_externos.py::test_gemini_caido_hace_fallback_y_lo_registra PASSED [ 94%]
+tests/test_servicios_externos.py::test_geocodificar_zona_conocida_no_usa_nominatim PASSED [ 97%]
 tests/test_traza.py::test_traza_persistida_de_cada_procesamiento PASSED  [100%]
 
 ============================== warnings summary ===============================
@@ -64,4 +66,4 @@ tests/test_persistencia.py::test_historial_sobrevive_al_reinicio_de_la_aplicacio
     return self.router.on_event(event_type)  # ty: ignore[deprecated]
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-======================= 32 passed, 5 warnings in 0.75s ========================
+======================= 34 passed, 5 warnings in 0.64s ========================

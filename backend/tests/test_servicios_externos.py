@@ -93,7 +93,7 @@ def test_nominatim_caido_el_flujo_continua(client, monkeypatch):
     monkeypatch.setattr(inteligencia, "_solicitar_nominatim", nominatim_caido)
     diagnostico = agentes.analista_demo(CONSULTA_VALIDA)
     diagnostico["herramientas"] = ["geocodificar", "lugares", "ruta"]
-    diagnostico["consulta_geocodificacion"] = "La Candelaria"
+    diagnostico["consulta_geocodificacion"] = "Dirección de prueba sin coincidencias"
     monkeypatch.setattr(
         orquestador,
         "ejecutar_analista",
@@ -167,3 +167,14 @@ def test_gemini_caido_hace_fallback_y_lo_registra(client, monkeypatch):
     assert datos["traza"][0]["estado"] == "error"
     assert "Gemini" in datos.get("warning", "")
     assert datos["analysis"]["lugares_sugeridos"]
+
+def test_geocodificar_zona_conocida_no_usa_nominatim(monkeypatch):
+    def nominatim_no_debe_llamarse(url):
+        raise AssertionError("Una zona del dataset no debe consultar Nominatim")
+
+    monkeypatch.setattr(inteligencia, "_solicitar_nominatim", nominatim_no_debe_llamarse)
+
+    resultado = inteligencia.geocodificar_lugar("La Candelaria")
+
+    assert resultado["estado"] == "ok"
+    assert resultado["fuente"] == "Dataset propio Mapa Rolo (centroide de zona)"

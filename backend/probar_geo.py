@@ -1,3 +1,4 @@
+import math
 import os
 
 from inteligencia import calcular_ruta, geocodificar_lugar
@@ -10,10 +11,23 @@ BOGOTA = {
 }
 MUSEO_DEL_ORO = (4.6019, -74.0721)
 MUSEO_BOTERO = (4.5967, -74.0730)
+PLAZA_BOLIVAR = (4.598, -74.076)
 
 
-def mostrar_geo(resultado):
-    print("\n(a) Geocodificación de Plaza de Bolívar")
+def distancia_km(punto_a, punto_b):
+    lat1, lon1 = map(math.radians, punto_a)
+    lat2, lon2 = map(math.radians, punto_b)
+    dlat = lat2 - lat1
+    dlon = lon2 - lon1
+    a = (
+        math.sin(dlat / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
+    )
+    return 6371.0088 * 2 * math.asin(math.sqrt(a))
+
+
+def mostrar_geo(resultado, titulo="(a) Geocodificación de Plaza de Bolívar"):
+    print(f"\n{titulo}")
     print(f"  estado: {resultado.get('estado')}")
     print(f"  nombre: {resultado.get('nombre')}")
     print(f"  latitud: {resultado.get('latitud')}")
@@ -46,6 +60,20 @@ def main():
         and BOGOTA["lon_min"] <= lon <= BOGOTA["lon_max"]
     ):
         raise SystemExit("Fallo: las coordenadas no están dentro de Bogotá.")
+
+    candelaria = geocodificar_lugar("La Candelaria")
+    mostrar_geo(candelaria, "(a2) Geocodificación local de La Candelaria")
+    if candelaria.get("estado") != "ok":
+        raise SystemExit("Fallo: no se pudo geocodificar La Candelaria.")
+    distancia = distancia_km(
+        (float(candelaria["latitud"]), float(candelaria["longitud"])),
+        PLAZA_BOLIVAR,
+    )
+    print(f"  distancia a Plaza de Bolívar: {distancia:.2f} km")
+    if distancia > 1.5:
+        raise SystemExit("Fallo: La Candelaria quedó a más de 1,5 km de Plaza de Bolívar.")
+    if candelaria.get("fuente") != "Dataset propio Mapa Rolo (centroide de zona)":
+        raise SystemExit("Fallo: La Candelaria no usó el centroide del dataset propio.")
 
     ruta = calcular_ruta(MUSEO_DEL_ORO, MUSEO_BOTERO, "foot-walking")
     mostrar_ruta("(b) Ruta a pie Museo del Oro -> Museo Botero", ruta)

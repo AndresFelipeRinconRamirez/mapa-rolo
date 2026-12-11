@@ -14,6 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from google import genai
+from google.genai import errors as gemini_errors
 from google.genai import types
 from pypdf import PdfReader
 
@@ -55,6 +56,18 @@ _CACHE_GEOCODIFICACION = {}
 _LOCK_GEOCODIFICACION = threading.Lock()
 _LOCK_NOMINATIM = threading.Lock()
 _ULTIMA_LLAMADA_NOMINATIM = 0.0
+GEMINI_TIMEOUT_MS = 60_000
+GEMINI_REINTENTOS = 2
+GEMINI_ESPERAS_REINTENTO = (2.0, 5.0)
+
+
+class ErrorGemini(RuntimeError):
+    """Error controlado para que el orquestador pueda usar el modo demo."""
+
+    def __init__(self, motivo, meta=None):
+        super().__init__(motivo)
+        self.motivo = motivo
+        self.meta = dict(meta or {})
 
 
 class ResultadoLugares(list):
@@ -69,7 +82,56 @@ def cliente():
     return genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
 
-def generar(instruccion, datos, esquema=None, imagen=None):
+def _codigo_error_gemini(error):
+    """Obtiene 429/503 sin depender de la versión concreta del SDK."""
+
+    for atributo in ("code", "status_code", "status"):
+        valor = getattr(error, atributo, None)
+        try:
+            if valor is not None:
+                return int(valor)
+        except (TypeError, ValueError):
+            pass
+    coincidencia = re.search(r"\b(429|503)\b", str(error))
+    return int(coincidencia.group(1)) if coincidencia else None
+
+
+def _meta_gemini(modelo, max_output_tokens, thinking_budget, inicio, reintentos):
+    return {
+        "modelo": modelo,
+        "duracion_ms": int(round((time.perf_counter() - inicio) * 1000)),
+        "tokens_entrada": None,
+        "tokens_salida": None,
+        "tokens_pensamiento": None,
+        "reintentos": reintentos,
+        "intentos": reintentos + 1,
+        "max_output_tokens": max_output_tokens,
+        "thinking_budget": thinking_budget,
+        "timeout_ms": GEMINI_TIMEOUT_MS,
+        "estado": "ok",
+    }
+
+
+def generar(
+    instruccion,
+    datos,
+    esquema=None,
+    imagen=None,
+    *,
+    max_output_tokens=800,
+    thinking_budget=None,
+    meta=None,
+):
+    """Genera contenido con timeout, límites y reintentos controlados."""
+
+    modelo = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    if thinking_budget is None:
+        try:
+            thinking_budget = int(os.getenv("GEMINI_THINKING_BUDGET", "0"))
+        except ValueError:
+            thinking_budget = 0
+    max_output_tokens = int(max_output_tokens)
+
     partes = [types.Part.from_text(text=json.dumps(datos, ensure_ascii=False))]
     if imagen:
         partes.append(types.Part.from_bytes(data=imagen[0], mime_type=imagen[1]))
@@ -77,14 +139,71 @@ def generar(instruccion, datos, esquema=None, imagen=None):
         system_instruction=instruccion,
         response_mime_type="application/json" if esquema else "text/plain",
         response_schema=esquema,
+        max_output_tokens=max_output_tokens,
+        thinking_config=types.ThinkingConfig(thinking_budget=thinking_budget),
+        http_options=types.HttpOptions(
+            timeout=GEMINI_TIMEOUT_MS,
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
     )
-    with cliente() as c:
-        r = c.models.generate_content(
-            model=os.environ["GEMINI_MODEL"],
-            contents=partes,
-            config=config,
-        )
-    return json.loads(r.text) if esquema else r.text
+
+    inicio = time.perf_counter()
+    reintentos = 0
+    while True:
+        try:
+            with cliente() as c:
+                r = c.models.generate_content(
+                    model=modelo,
+                    contents=partes,
+                    config=config,
+                )
+            informacion = _meta_gemini(
+                modelo,
+                max_output_tokens,
+                thinking_budget,
+                inicio,
+                reintentos,
+            )
+            uso = getattr(r, "usage_metadata", None)
+            if uso is not None:
+                informacion["tokens_entrada"] = getattr(uso, "prompt_token_count", None)
+                informacion["tokens_salida"] = getattr(uso, "candidates_token_count", None)
+                informacion["tokens_pensamiento"] = getattr(uso, "thoughts_token_count", None)
+            if meta is not None:
+                meta.clear()
+                meta.update(informacion)
+            return json.loads(r.text) if esquema else r.text
+        except Exception as error:
+            codigo = _codigo_error_gemini(error)
+            if codigo in (429, 503) and reintentos < GEMINI_REINTENTOS:
+                time.sleep(GEMINI_ESPERAS_REINTENTO[reintentos])
+                reintentos += 1
+                continue
+
+            informacion = _meta_gemini(
+                modelo,
+                max_output_tokens,
+                thinking_budget,
+                inicio,
+                reintentos,
+            )
+            informacion.update(
+                {
+                    "estado": "error",
+                    "codigo": codigo,
+                    "motivo": (
+                        "Gemini no disponible (503)"
+                        if codigo == 503
+                        else "cupo de Gemini agotado (429)"
+                        if codigo == 429
+                        else f"Fallo de Gemini: {type(error).__name__}: {str(error)[:180]}"
+                    ),
+                }
+            )
+            if meta is not None:
+                meta.clear()
+                meta.update(informacion)
+            raise ErrorGemini(informacion["motivo"], informacion) from error
 
 
 def embedding(texto, tarea):
@@ -483,8 +602,53 @@ def _solicitar_nominatim(url):
             _ULTIMA_LLAMADA_NOMINATIM = time.monotonic()
 
 
+def _variantes_geocodificacion(consulta):
+    base = _normalizar(consulta)
+    variantes = {base}
+    for prefijo in ("localidad ", "barrio ", "zona ", "centro "):
+        if base.startswith(prefijo):
+            variantes.add(base[len(prefijo):].strip())
+    for sufijo in (" bogota colombia", " bogota", " colombia"):
+        if base.endswith(sufijo):
+            variantes.add(base[: -len(sufijo)].strip())
+    return {variante for variante in variantes if variante}
+
+
+def _centroide_dataset(consulta):
+    """Busca la zona en el dataset antes de gastar una llamada a Nominatim."""
+
+    variantes = _variantes_geocodificacion(consulta)
+    coincidencias = []
+    for lugar in _cargar_lugares():
+        for campo in ("localidad", "barrio", "nombre"):
+            if _normalizar(lugar.get(campo, "")) in variantes:
+                coincidencias.append(lugar)
+                break
+    if not coincidencias:
+        return None
+
+    latitud = sum(float(lugar["latitud"]) for lugar in coincidencias) / len(coincidencias)
+    longitud = sum(float(lugar["longitud"]) for lugar in coincidencias) / len(coincidencias)
+    return {
+        "estado": "ok",
+        "nombre": consulta,
+        "latitud": round(latitud, 6),
+        "longitud": round(longitud, 6),
+        "fuente": "Dataset propio Mapa Rolo (centroide de zona)",
+        "coincidencias": len(coincidencias),
+    }
+
+
+def _es_localidad_conocida(consulta):
+    variantes = _variantes_geocodificacion(consulta)
+    return any(
+        _normalizar(lugar.get("localidad", "")) in variantes
+        for lugar in _cargar_lugares()
+    )
+
+
 def geocodificar_lugar(texto):
-    """Convierte una zona o dirección de Bogotá en coordenadas con Nominatim."""
+    """Geocodifica primero con el dataset propio y luego con Nominatim."""
 
     consulta = " ".join(str(texto or "").split())
     if not consulta:
@@ -502,12 +666,21 @@ def geocodificar_lugar(texto):
             "fuente": "OpenStreetMap/Nominatim",
         }
 
+    local = _centroide_dataset(consulta)
+    if local:
+        return local
+
     with _LOCK_GEOCODIFICACION:
         if clave in _CACHE_GEOCODIFICACION:
             return dict(_CACHE_GEOCODIFICACION[clave])
 
+    consulta_nominatim = (
+        f"Localidad {consulta}, Bogotá, Colombia"
+        if _es_localidad_conocida(consulta)
+        else f"{consulta}, Bogotá, Colombia"
+    )
     url = NOMINATIM_URL + "?" + urllib.parse.urlencode({
-        "q": f"{consulta}, Bogotá, Colombia",
+        "q": consulta_nominatim,
         "format": "jsonv2",
         "limit": 1,
         "countrycodes": "co",
