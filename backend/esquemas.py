@@ -30,7 +30,7 @@ class Tramo(BaseModel):
 
 
 class DiagnosticoTuristico(BaseModel):
-    """Salida del primer agente. No incluye la recomendación final."""
+    """Salida del agente Analista. No incluye la recomendación final."""
 
     tipo_consulta: Literal["lugar", "actividad", "itinerario", "otro"]
     intereses: list[str]
@@ -50,10 +50,18 @@ class DiagnosticoTuristico(BaseModel):
 
 
 class ResolucionTuristica(BaseModel):
-    """Salida del segundo agente, basada en diagnóstico y fuentes."""
+    """Salida del agente Planificador. Los tramos los completa el sistema."""
 
     recomendacion: str
     lugares_sugeridos: list[LugarSugerido] = Field(default_factory=list)
+    tramos: list[Tramo] = Field(default_factory=list)
+
+
+class VerificacionTuristica(BaseModel):
+    """Salida del agente Verificador."""
+
+    aprobado: bool
+    observaciones: list[str] = Field(default_factory=list)
 
 
 class AnalisisTuristico(BaseModel):
@@ -73,3 +81,10 @@ class AnalisisTuristico(BaseModel):
     recomendacion: str
     lugares_sugeridos: list[LugarSugerido]
     tramos: list[Tramo] = Field(default_factory=list)
+    advertencias_verificacion: list[str] = Field(default_factory=list)
+
+
+class ConfirmacionItinerario(BaseModel):
+    """El guardado exige una confirmación explícita de la persona."""
+
+    confirmado: bool = False

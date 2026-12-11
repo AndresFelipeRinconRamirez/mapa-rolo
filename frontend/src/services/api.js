@@ -20,6 +20,12 @@ export function analizarReporte(subject, description) {
 }
 export const analizarMultimodal = datos => request('/multimodal',{method:'POST',body:datos});
 export const cargarDocumento = archivo => {const f=new FormData(); f.append('archivo',archivo); return request('/documentos',{method:'POST',body:f});};
-export const guardarItinerario = id => request(`/itinerarios/${id}`,{method:'POST'});
+export const guardarItinerario = (id, confirmado) => request(`/itinerarios/${id}`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ confirmado }),
+});
+export const consultarItinerarios = () => request('/itinerarios');
+export const consultarItinerario = id => request(`/itinerarios/${id}`);
 export const conversar = (id,texto) => request(`/chat/${id}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto})});
 

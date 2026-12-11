@@ -171,6 +171,12 @@ export default function ResultadoAnalisis({ result }) {
               <ul>{analysis.contradicciones.map((contradiccion, indice) => <li key={indice}>{contradiccion}</li>)}</ul>
             </div>
           )}
+          {analysis.advertencias_verificacion?.length > 0 && (
+            <div className="warning-box">
+              <b>Advertencias del verificador</b>
+              <ul>{analysis.advertencias_verificacion.map((advertencia, indice) => <li key={indice}>{advertencia}</li>)}</ul>
+            </div>
+          )}
           {analysis.fuera_de_alcance && (
             <div className="clarify-box">Mapa Rolo solo atiende turismo y planificación de experiencias en Bogotá.</div>
           )}
