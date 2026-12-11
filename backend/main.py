@@ -159,7 +159,7 @@ def guardar_itinerario(
 
     caso = reporte(id_reporte)
     if not caso:
-        raise HTTPException(404, "Reporte inexistente")
+        raise HTTPException(404, "Plan inexistente")
 
     analysis = caso.get("analysis") or {}
     if analysis.get("fuera_de_alcance"):
@@ -222,7 +222,7 @@ class Mensaje(BaseModel):
 def chat(id: int, m: Mensaje):
     caso = reporte(id)
     if not caso:
-        raise HTTPException(404, "Reporte inexistente")
+        raise HTTPException(404, "Plan inexistente")
     with conectar() as c:
         memoria = [
             dict(r)
@@ -254,7 +254,7 @@ def chat(id: int, m: Mensaje):
 @app.get("/api/chat/{id}")
 def historial_chat(id: int):
     if not reporte(id):
-        raise HTTPException(404, "Reporte inexistente")
+        raise HTTPException(404, "Plan inexistente")
     with conectar() as c:
         mensajes = [
             dict(fila)

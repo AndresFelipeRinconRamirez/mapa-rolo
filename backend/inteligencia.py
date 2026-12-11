@@ -14,7 +14,6 @@ from functools import lru_cache
 from pathlib import Path
 
 from google import genai
-from google.genai import errors as gemini_errors
 from google.genai import types
 from pypdf import PdfReader
 

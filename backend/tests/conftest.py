@@ -46,8 +46,8 @@ CONSULTA_CONTRADICTORIA = {
 }
 
 CONSULTA_FUERA_DE_ALCANCE = {
-    "subject": "Ayuda con mi servidor",
-    "description": "Necesito configurar un servidor y una base de datos para mi proyecto.",
+    "subject": "Plan en Medellín",
+    "description": "Quiero un recorrido turístico de dos días en Medellín.",
 }
 
 

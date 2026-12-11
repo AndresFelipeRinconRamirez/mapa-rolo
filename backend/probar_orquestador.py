@@ -59,8 +59,8 @@ def main():
         # (a) Consulta fuera de alcance: se detiene antes de herramientas y Planificador.
         fuera = analizar(
             cliente,
-            "Problema con el router",
-            "Necesito ayuda para configurar la contraseña del wifi de mi servidor.",
+            "Plan en Medellín",
+            "Quiero un recorrido turístico de dos días en Medellín.",
         )
         revisar(fuera["analysis"]["fuera_de_alcance"] is True, "No se marcó fuera de alcance.")
         revisar(
@@ -79,7 +79,7 @@ def main():
             ),
             "No se registró la decisión de detener por fuera de alcance.",
         )
-        print(f"(a) Fuera de alcance: OK · reporte #{fuera['id']} · sin herramientas ni plan.")
+        print(f"(a) Fuera de alcance: OK · plan #{fuera['id']} · sin herramientas ni plan.")
         print(f"    {fuera['analysis']['recomendacion']}")
 
         # (b) Información insuficiente: preguntas, sin itinerario.
@@ -108,7 +108,7 @@ def main():
             ("agente", "Planificador") not in nombres(insuficiente["traza"]),
             "El Planificador se ejecutó con información insuficiente.",
         )
-        print(f"(b) Información insuficiente: OK · reporte #{insuficiente['id']} · sin itinerario.")
+        print(f"(b) Información insuficiente: OK · plan #{insuficiente['id']} · sin itinerario.")
         for pregunta in insuficiente["analysis"]["preguntas_aclaracion"]:
             print(f"    - {pregunta}")
 
@@ -132,7 +132,7 @@ def main():
         revisar(valido["verificacion"]["aprobado"] is True, "El Verificador no aprobó el plan válido.")
         revisar_traza(valido["traza"])
         print(
-            f"(c) Consulta válida: OK · reporte #{valido['id']} · "
+            f"(c) Consulta válida: OK · plan #{valido['id']} · "
             f"{len(analysis['lugares_sugeridos'])} lugares · {len(analysis['tramos'])} tramo(s) · "
             f"verificación aprobada en {valido['verificacion']['intentos']} intento(s)."
         )
@@ -166,7 +166,7 @@ def main():
         )
         revisar(
             not any(item.get("reporte") == valido["id"] for item in despues),
-            "El reporte quedó guardado pese a rechazar la confirmación.",
+            "El plan quedó guardado pese a rechazar la confirmación.",
         )
         print(f"(d) Guardado sin confirmación: OK · HTTP 400 · {sin_confirmar.json()['detail']}")
 
@@ -204,7 +204,7 @@ def main():
                 item.get("reporte") == valido["id"] and item.get("id") == guardado["id"]
                 for item in listado
             ),
-            "El listado no relaciona el itinerario con su reporte.",
+            "El listado no relaciona el itinerario con su plan.",
         )
         reporte_actualizado = next(
             item for item in cliente.get("/api/reportes").json() if item["id"] == valido["id"]
@@ -218,7 +218,7 @@ def main():
             ),
             None,
         )
-        revisar(accion is not None, "La acción guardar_itinerario no quedó en la traza del reporte.")
+        revisar(accion is not None, "La acción guardar_itinerario no quedó en la traza del plan.")
         revisar(accion.get("confirmada_por_usuario") is True, "La acción no registra la confirmación.")
         revisar(
             accion.get("resultado", {}).get("id") == guardado["id"],

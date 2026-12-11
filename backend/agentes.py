@@ -17,91 +17,6 @@ from inteligencia import (
 )
 
 COSTOS = {"gratis": 0, "bajo": 1, "medio": 2, "alto": 3}
-PERFILES_ETIQUETA = {
-    "foot-walking": "a pie",
-    "cycling-regular": "en bicicleta",
-    "driving-car": "en carro",
-}
-
-DEFINICION_AGENTES = (
-    {
-        "nombre": "Analista",
-        "objetivo": (
-            "Interpretar la consulta turística y decidir si se puede planificar. "
-            "Extrae intereses, presupuesto, tiempo, zona y detecta insuficiencia, "
-            "contradicciones o consultas fuera de Bogotá."
-        ),
-        "herramientas": [
-            "lugares",
-            "rag",
-            "clima",
-            "ubicacion",
-            "geocodificar",
-            "ruta",
-        ],
-        "entradas": [
-            "subject",
-            "description",
-            "coordenadas opcionales",
-            "imagen opcional",
-        ],
-        "decision": (
-            "Marcar fuera_de_alcance, informacion_suficiente y elegir las herramientas "
-            "que aportarán evidencia antes de planificar."
-        ),
-        "salidas": [
-            "tipo_consulta",
-            "intereses",
-            "presupuesto_cop",
-            "tiempo_disponible_horas",
-            "zona_preferida",
-            "informacion_suficiente",
-            "preguntas_aclaracion",
-            "contradicciones",
-            "fuera_de_alcance",
-            "herramientas",
-        ],
-    },
-    {
-        "nombre": "Planificador",
-        "objetivo": (
-            "Armar un itinerario únicamente con lugares presentes en la evidencia de "
-            "las herramientas o del RAG, sin inventar datos."
-        ),
-        "herramientas": ["ruta"],
-        "entradas": [
-            "diagnóstico del Analista",
-            "resultados de las herramientas",
-            "fragmentos del RAG",
-            "observaciones del Verificador cuando hay una corrección",
-        ],
-        "decision": (
-            "Elegir y ordenar paradas por cercanía, respetar el tiempo disponible y "
-            "usar tramos reales o estimados; si no hay evidencia, explicarlo."
-        ),
-        "salidas": ["recomendacion", "lugares_sugeridos", "tramos"],
-    },
-    {
-        "nombre": "Verificador",
-        "objetivo": (
-            "Revisar el plan sin crear otro. Comprueba evidencia, tiempo, costos y "
-            "afirmaciones no verificadas."
-        ),
-        "herramientas": [],
-        "entradas": [
-            "diagnóstico",
-            "plan del Planificador",
-            "evidencia de las herramientas",
-            "tramos calculados",
-        ],
-        "decision": (
-            "Aprobar o rechazar con observaciones concretas. Las comprobaciones de "
-            "evidencia y tiempo también se ejecutan en Python determinista."
-        ),
-        "salidas": ["aprobado", "observaciones"],
-    },
-)
-
 MAX_TOKENS_ANALISTA = 800
 MAX_TOKENS_PLANIFICADOR = 1200
 MAX_TOKENS_VERIFICADOR = 400
@@ -356,15 +271,6 @@ def analista_demo(datos) -> dict:
     fuera_de_alcance = _contiene(
         normalizado,
         (
-            "wifi",
-            "wi-fi",
-            "contraseña",
-            "contrasena",
-            "servidor",
-            "base de datos",
-            "programar",
-            "código",
-            "codigo",
             "matemática",
             "matematica",
             "examen",

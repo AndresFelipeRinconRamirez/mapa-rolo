@@ -45,21 +45,6 @@ def iniciar():
         if "hash" not in columnas_itinerarios:
             conexion.execute("ALTER TABLE itinerarios ADD COLUMN hash TEXT")
 
-        # Migración simple desde la versión de soporte técnico.
-        columnas = [fila[1] for fila in conexion.execute("PRAGMA table_info(tickets)")]
-        if columnas:
-            if "fecha" in columnas:
-                conexion.execute(
-                    "INSERT OR IGNORE INTO itinerarios(reporte,fecha) SELECT reporte,fecha FROM tickets"
-                )
-            else:
-                conexion.execute(
-                    "INSERT OR IGNORE INTO itinerarios(reporte) SELECT reporte FROM tickets"
-                )
-            conexion.execute("DROP TABLE tickets")
-        # La guía de ejemplo del dominio anterior deja de estar disponible para el RAG.
-        conexion.execute("DELETE FROM fragmentos WHERE fuente='conectividad.txt'")
-
 
 def guardar(datos):
     with conectar() as conexion:
@@ -90,7 +75,7 @@ def actualizar_reporte(id, datos):
 
 
 def registrar_accion(reporte_id, paso):
-    """Añade una acción confirmada a la traza persistida del reporte."""
+    """Añade una acción confirmada a la traza persistida del plan."""
 
     caso = reporte(reporte_id)
     if not caso:

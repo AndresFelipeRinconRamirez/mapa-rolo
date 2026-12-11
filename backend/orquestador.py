@@ -4,7 +4,6 @@ import os
 import time
 
 from agentes import (
-    DEFINICION_AGENTES,
     ejecutar_analista,
     ejecutar_planificador,
     ejecutar_verificador,
@@ -886,6 +885,3 @@ def orquestar(consulta, imagen=None):
         _decision_motor("demo", "No hay GEMINI_API_KEY; se usa el modo demo existente."),
     )
     return respuesta
-
-
-__all__ = ["DEFINICION_AGENTES", "orquestar"]

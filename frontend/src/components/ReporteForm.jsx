@@ -4,7 +4,7 @@ export default function ReporteForm({ setImagen, coords, onLocation, subject, de
       <span className="step-pill">01</span>
       <div>
         <h3>Cuéntanos tu plan</h3>
-        <p>Evita incluir datos personales o contraseñas.</p>
+        <p>Evita incluir datos personales o información sensible.</p>
       </div>
     </div>
     <form className="plan-form" onSubmit={onSubmit}>
