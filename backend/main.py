@@ -249,3 +249,18 @@ def chat(id: int, m: Mensaje):
             [(id, "usuario", m.texto), (id, "asistente", respuesta)],
         )
     return {"respuesta": respuesta}
+
+
+@app.get("/api/chat/{id}")
+def historial_chat(id: int):
+    if not reporte(id):
+        raise HTTPException(404, "Reporte inexistente")
+    with conectar() as c:
+        mensajes = [
+            dict(fila)
+            for fila in c.execute(
+                "SELECT rol,texto FROM mensajes WHERE reporte=? ORDER BY id",
+                (id,),
+            )
+        ]
+    return {"reporte": id, "mensajes": mensajes}

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -7,8 +8,17 @@ from pathlib import Path
 DB = Path(__file__).parent / "maparolo.sqlite3"
 
 
+def _ruta_db():
+    """Permite aislar las pruebas con MAPAROLO_DB sin cambiar la base real."""
+
+    configurada = (os.getenv("MAPAROLO_DB") or "").strip()
+    return Path(configurada).expanduser() if configurada else DB
+
+
 def conectar():
-    conexion = sqlite3.connect(DB)
+    ruta = _ruta_db()
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    conexion = sqlite3.connect(ruta)
     conexion.row_factory = sqlite3.Row
     return conexion
 
