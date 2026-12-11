@@ -1,7 +1,8 @@
 {
-  "name": "frontend",
+  "name": "mapa-rolo",
   "private": true,
   "version": "0.0.0",
+  "description": "Mapa Rolo: planificación de experiencias turísticas en Bogotá",
   "type": "module",
   "scripts": {
     "dev": "vite",

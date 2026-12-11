@@ -1,47 +1,33 @@
 export default function Hero() {
-  return (<>
-    <section className="hero">
-      <div>
-        <div className="eyebrow">PLATAFORMA DE SOPORTE · PROTOTIPO</div>
-        <h1>Los problemas merecen<br />
-          <span>una respuesta clara.</span>
-        </h1>
-        <p>Describe una situación técnica. La aplicación organiza el reporte y propone un siguiente paso.</p>
-        <div className="hero-tags">
-          <span>✦ IA generativa</span>
-          <span>Respuesta estructurada</span>
-          <span>Revisión humana</span>
-        </div>
+  return (<section className="hero">
+    <div className="hero-copy">
+      <div className="eyebrow">Turismo en Bogotá · Prototipo</div>
+      <h1>Bogotá merece<br />
+        <span>un plan a tu medida.</span>
+      </h1>
+      <p>Cuéntanos qué te gusta, cuánto tiempo y presupuesto tienes. Mapa Rolo organiza tus intereses y propone un plan por la ciudad.</p>
+      <div className="hero-tags">
+        <span>Intereses y presupuesto</span>
+        <span>Plan con fuentes</span>
+        <span>Revisión humana</span>
       </div>
-      <div className="hero-art">
-        <div className="orbit orbit-a"/>
-        <div className="orbit orbit-b"/>
-        <div className="art-core">✳</div>
-        <div className="art-chip chip-one">texto → análisis</div>
-        <div className="art-chip chip-two">API local</div>
-        <div className="art-spark">✦</div>
-      </div>
-    </section>
-    <section className="stat-row">
-      <div className="stat-card">
-        <small>FLUJO ACTIVO</small>
-        <b>01 <span>/ 04</span>
-        </b>
-        <label>Reporte → análisis</label>
-      </div>
-      <div className="stat-card">
-        <small>CAPACIDAD DE HOY</small>
-        <b>Texto e imagen <span>+ Gemini</span>
-        </b>
-        <label>Reportes en SQLite</label>
-      </div>
-      <div className="stat-card future-stat">
-        <small>EN LAS SIGUIENTES ETAPAS</small>
-        <b>Contexto <span>· memoria · acciones</span>
-        </b>
-        <label>Disponibles en esta sesión</label>
-      </div>
-    </section>
-    </>
-  );
+    </div>
+    <aside className="flow-card" aria-label="Cómo funciona Mapa Rolo">
+      <h2>Así funciona</h2>
+      <ol className="flow-list">
+        <li>
+          <span className="flow-step">1</span>
+          <div><b>Describe</b><p>Cuéntanos intereses, tiempo, presupuesto y zona.</p></div>
+        </li>
+        <li>
+          <span className="flow-step">2</span>
+          <div><b>Analiza</b><p>Mapa Rolo consulta fuentes y clima de Bogotá.</p></div>
+        </li>
+        <li>
+          <span className="flow-step">3</span>
+          <div><b>Planifica</b><p>Recibe lugares sugeridos y guarda tu itinerario.</p></div>
+        </li>
+      </ol>
+    </aside>
+  </section>);
 }

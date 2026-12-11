@@ -3,15 +3,14 @@ export default function Footer() {
     <section className="next-strip">
       <div className="next-icon">✦</div>
       <div>
-        <b>El prototipo crecerá por etapas</b>
-        <p>Ubicación opcional · guías con fuentes · historial en base de datos · solicitudes de soporte</p>
+        <b>Mapa Rolo crecerá por etapas</b>
+        <p>Mapa de lugares · guías con fuentes · itinerarios guardados · clima de Bogotá</p>
       </div>
-      <span>PRÓXIMA SESIÓN</span>
+      <span className="next-badge">Próxima fase</span>
     </section>
     <footer className="footer">
-      <span>NEXO <i>·</i> PROTOTIPO ACADÉMICO</span>
-      <span>La IA orienta; las personas deciden.</span>
+      <span>MAPA ROLO <i>·</i> PROTOTIPO ACADÉMICO</span>
+      <span>La IA orienta; tú decides el plan.</span>
     </footer>
-    </>
-  );
+  </>);
 }
