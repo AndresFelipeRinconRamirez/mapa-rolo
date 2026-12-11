@@ -49,10 +49,22 @@ def main():
 
     ruta = calcular_ruta(MUSEO_DEL_ORO, MUSEO_BOTERO, "foot-walking")
     mostrar_ruta("(b) Ruta a pie Museo del Oro -> Museo Botero", ruta)
-    esperado = "ok" if os.getenv("ORS_API_KEY") else "estimado"
-    if ruta.get("estado") != esperado:
+    if os.getenv("ORS_API_KEY"):
+        if ruta.get("estado") != "ok":
+            raise SystemExit(
+                f"Fallo: con ORS_API_KEY se esperaba una ruta real 'ok' y se obtuvo "
+                f"'{ruta.get('estado')}'."
+            )
+        if ruta.get("fuente") != "OpenRouteService":
+            raise SystemExit(
+                f"Fallo: la ruta real debe venir de OpenRouteService y vino de "
+                f"'{ruta.get('fuente')}'."
+            )
+        if not (ruta.get("distancia_km") or 0) > 0 or not (ruta.get("duracion_min") or 0) > 0:
+            raise SystemExit("Fallo: la ruta real no devolvió distancia y duración positivas.")
+    elif ruta.get("estado") != "estimado":
         raise SystemExit(
-            f"Fallo: se esperaba estado '{esperado}' y se obtuvo "
+            f"Fallo: sin ORS_API_KEY se esperaba una estimación y se obtuvo "
             f"'{ruta.get('estado')}'."
         )
 
@@ -68,8 +80,13 @@ def main():
     mostrar_ruta("(c) Simulación de fallo con clave inválida", fallo)
     if fallo.get("estado") != "estimado":
         raise SystemExit("Fallo: la clave inválida no produjo una estimación.")
+    if "clave inválida o sin permiso" not in (fallo.get("motivo") or ""):
+        raise SystemExit(
+            f"Fallo: motivo inesperado para la clave inválida: "
+            f"'{fallo.get('motivo')}'."
+        )
 
-    print("\nOK: geocodificación, ruta y fallback pasaron sin excepciones.")
+    print("\nOK: geocodificación, ruta real y fallback por clave inválida pasaron.")
 
 
 if __name__ == "__main__":

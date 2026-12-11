@@ -44,8 +44,7 @@ NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT_NOMINATIM = "MapaRolo/1.0 (proyecto academico UNIMINUTO)"
 BOGOTA_VIEWBOX = (-74.30, 4.90, -73.95, 4.40)
-ORS_DIRECTIONS_URL = "https://api.openrouteservice.org/v2/directions"
-ORS_MATRIX_URL = "https://api.openrouteservice.org/v2/matrix"
+ORS_BASE_URL = "https://api.heigit.org/openrouteservice"
 PERFILES_RUTA = ("foot-walking", "driving-car", "cycling-regular")
 VELOCIDAD_ESTIMADA_KMH = {
     "foot-walking": 4.5,
@@ -586,15 +585,22 @@ def _haversine_km(lat1, lon1, lat2, lon2):
 
 def _motivo_ors(error):
     if isinstance(error, urllib.error.HTTPError):
-        if error.code == 429:
-            return "Límite de OpenRouteService excedido (HTTP 429)."
         if error.code in (401, 403):
-            return f"OpenRouteService rechazó la clave (HTTP {error.code})."
+            return "clave inválida o sin permiso"
+        if error.code == 410:
+            return "URL del servicio obsoleta"
+        if error.code == 429:
+            return "límite de cuota excedido"
         return f"OpenRouteService respondió HTTP {error.code}."
-    if isinstance(error, urllib.error.URLError):
-        return f"Sin conexión con OpenRouteService: {error.reason}."
     if isinstance(error, TimeoutError):
-        return "Timeout de OpenRouteService."
+        return "tiempo agotado"
+    if isinstance(error, urllib.error.URLError):
+        razon = str(error.reason)
+        if isinstance(error.reason, TimeoutError) or "timed out" in razon.lower():
+            return "tiempo agotado"
+        return f"Sin conexión con OpenRouteService: {error.reason}."
+    if "timed out" in str(error).lower():
+        return "tiempo agotado"
     return f"Error de OpenRouteService: {type(error).__name__}."
 
 
@@ -625,6 +631,13 @@ def _error_ruta(perfil, motivo):
         "fuente": "OpenRouteService",
         "motivo": motivo,
     }
+
+
+def _ors_url(recurso, perfil):
+    """Construye una URL de ORS respetando ORS_BASE_URL si está configurada."""
+
+    base = ((os.getenv("ORS_BASE_URL") or "").strip() or ORS_BASE_URL).rstrip("/")
+    return f"{base}/v2/{recurso}/{perfil}"
 
 
 def _solicitar_ors(url, payload):
@@ -667,7 +680,7 @@ def calcular_ruta(origen, destino, perfil="foot-walking"):
 
     try:
         respuesta = _solicitar_ors(
-            f"{ORS_DIRECTIONS_URL}/{perfil}",
+            _ors_url("directions", perfil),
             {"coordinates": [[lon1, lat1], [lon2, lat2]]},
         )
         rutas = respuesta.get("routes") or []
@@ -729,7 +742,7 @@ def calcular_distancias(origen, destinos, perfil="foot-walking"):
 
     try:
         respuesta = _solicitar_ors(
-            f"{ORS_MATRIX_URL}/{perfil}",
+            _ors_url("matrix", perfil),
             {
                 "locations": [
                     [lon_origen, lat_origen],
